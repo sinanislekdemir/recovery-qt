@@ -1,7 +1,10 @@
 # File: release.yml
 #
-# Triggered when a GitHub release is published with a recovery-qt-v* tag.
-# Builds four artifacts and uploads them to the release:
+# Triggered when a GitHub release is published with a recovery-qt-v* tag,
+# or manually via workflow_dispatch to rebuild an existing tag from the
+# latest main branch.
+#
+# Produces four artifacts and uploads them to the release:
 #   1. DEB package (Docker + CPack, glibc >= 2.35)
 #   2. RPM package (Docker + CPack, glibc >= 2.35)
 #   3. Portable Linux tarball (Docker + linuxdeploy, glibc >= 2.35)
@@ -18,6 +21,12 @@ name: Release
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (e.g. recovery-qt-v7.3.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -26,9 +35,19 @@ permissions:
 jobs:
   build-linux-packages:
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/recovery-qt-v')
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve version and tag
+        id: vars
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=$(echo "${TAG}" | sed 's/^recovery-qt-v//')" >> "$GITHUB_OUTPUT"
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -44,30 +63,39 @@ jobs:
 
       - name: Build DEB and RPM
         run: |
-          VERSION=$(echo "${{ github.ref_name }}" | sed 's/^recovery-qt-v//')
           docker run --rm \
             -u "$(id -u):$(id -g)" \
             -v "$PWD:/src" \
             -w /src \
-            -e VERSION="${VERSION}" \
+            -e VERSION="${{ steps.vars.outputs.version }}" \
             ghcr.io/${{ github.repository_owner }}/recovery-qt-linux-universal-build:latest \
             /build/docker-build-packages.sh
 
       - name: Upload DEB to release
-        run: gh release upload "${{ github.ref_name }}" build/recovery-qt_*.deb --clobber
+        run: gh release upload "${{ steps.vars.outputs.release_tag }}" build/recovery-qt_*.deb --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload RPM to release
-        run: gh release upload "${{ github.ref_name }}" build/recovery-qt-*.rpm --clobber
+        run: gh release upload "${{ steps.vars.outputs.release_tag }}" build/recovery-qt-*.rpm --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-linux-universal:
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/recovery-qt-v')
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve version and tag
+        id: vars
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=$(echo "${TAG}" | sed 's/^recovery-qt-v//')" >> "$GITHUB_OUTPUT"
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -83,25 +111,34 @@ jobs:
 
       - name: Build portable tarball
         run: |
-          VERSION=$(echo "${{ github.ref_name }}" | sed 's/^recovery-qt-v//')
           docker run --rm \
             -u "$(id -u):$(id -g)" \
             -v "$PWD:/src" \
             -w /src \
-            -e VERSION="${VERSION}" \
+            -e VERSION="${{ steps.vars.outputs.version }}" \
             ghcr.io/${{ github.repository_owner }}/recovery-qt-linux-universal-build:latest \
             /build/docker-build.sh
 
       - name: Upload tarball to release
-        run: gh release upload "${{ github.ref_name }}" build/recovery-qt-*.tar.gz --clobber
+        run: gh release upload "${{ steps.vars.outputs.release_tag }}" build/recovery-qt-*.tar.gz --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-windows:
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/recovery-qt-v')
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve version and tag
+        id: vars
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "release_tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=$(echo "${TAG}" | sed 's/^recovery-qt-v//')" >> "$GITHUB_OUTPUT"
 
       - name: Login to GHCR
         run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
@@ -126,13 +163,12 @@ jobs:
 
       - name: Package Windows zip
         run: |
-          VERSION=$(echo "${{ github.ref_name }}" | sed 's/^recovery-qt-v//')
           mkdir -p dist
           cp build-win/recovery-qt.exe dist/
-          cd dist && zip "recovery-qt-${VERSION}-windows-x86_64.zip" recovery-qt.exe
-          mv "recovery-qt-${VERSION}-windows-x86_64.zip" ../
+          cd dist && zip "recovery-qt-${{ steps.vars.outputs.version }}-windows-x86_64.zip" recovery-qt.exe
+          mv "recovery-qt-${{ steps.vars.outputs.version }}-windows-x86_64.zip" ../
 
       - name: Upload Windows zip to release
-        run: gh release upload "${{ github.ref_name }}" recovery-qt-*-windows-x86_64.zip --clobber
+        run: gh release upload "${{ steps.vars.outputs.release_tag }}" recovery-qt-*-windows-x86_64.zip --clobber
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
