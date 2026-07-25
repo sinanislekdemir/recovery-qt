@@ -40,6 +40,7 @@
 #include "ntfs_dir.h"
 #include "rfs_dir.h"
 #include "iso_dir.h"
+#include "btrfs_dir.h"
 #include "fat.h"
 #include "ntfs.h"
 #include "log.h"
@@ -155,6 +156,8 @@ static dir_partition_t scanner_init_fs(disk_t *disk, const partition_t *partitio
     return dir_partition_exfat_init(disk, partition, dir_data, 0);
   case UP_ISO:
     return dir_partition_iso_init(disk, partition, dir_data, 0);
+  case UP_BTRFS:
+    return dir_partition_btrfs_init(disk, partition, dir_data, 0);
   default:
     break;
   }

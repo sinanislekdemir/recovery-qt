@@ -48,6 +48,7 @@ typedef int gid_t;
 #include "exfat_dir.h"
 #include "rfs_dir.h"
 #include "iso_dir.h"
+#include "btrfs_dir.h"
 #include "fat.h"
 #include "ntfs.h"
 #include "log.h"
@@ -146,7 +147,7 @@ static int init_fs_for_restore(disk_t *disk, const partition_t *partition, dir_d
   } utype_phase[] = {
       {UP_FAT12, dir_partition_fat_init},   {UP_FAT16, dir_partition_fat_init}, {UP_FAT32, dir_partition_fat_init},
       {UP_EXFAT, dir_partition_exfat_init}, {UP_EXT4, dir_partition_ext2_init}, {UP_EXT3, dir_partition_ext2_init},
-      {UP_EXT2, dir_partition_ext2_init},   {UP_ISO, dir_partition_iso_init},
+      {UP_EXT2, dir_partition_ext2_init},   {UP_ISO, dir_partition_iso_init},   {UP_BTRFS, dir_partition_btrfs_init},
   };
 
   fs_init_4_fn fallback_phase[] = {

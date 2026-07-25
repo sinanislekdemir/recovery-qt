@@ -80,8 +80,7 @@ extern "C" {
 #define SBLOCK_UFS2 65536
 #define SBLOCK_PIGGY 262144
 #define SBLOCKSIZE 8192
-#define SBLOCKSEARCH                                                                                                   \
-  { SBLOCK_UFS2, SBLOCK_UFS1, SBLOCK_FLOPPY, SBLOCK_PIGGY, -1 }
+#define SBLOCKSEARCH {SBLOCK_UFS2, SBLOCK_UFS1, SBLOCK_FLOPPY, SBLOCK_PIGGY, -1}
 
 /* HP specific MAGIC values */
 

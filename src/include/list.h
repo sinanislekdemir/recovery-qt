@@ -53,8 +53,7 @@ struct td_list_head {
         reachable(l, l1) && \valid(l1) ==> \valid(l1->next) && l1->next->prev == l1;
 */
 
-#define TD_LIST_HEAD_INIT(name)                                                                                        \
-  { &(name), &(name) }
+#define TD_LIST_HEAD_INIT(name) {&(name), &(name)}
 
 #define TD_LIST_HEAD(name) struct td_list_head name = TD_LIST_HEAD_INIT(name)
 

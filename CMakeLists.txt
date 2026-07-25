@@ -20,6 +20,8 @@ pkg_check_modules(NTFS3G REQUIRED libntfs-3g)
 pkg_check_modules(EXT2FS REQUIRED ext2fs)
 pkg_check_modules(COM_ERR REQUIRED com_err)
 pkg_check_modules(UUID REQUIRED uuid)
+pkg_check_modules(ZSTD REQUIRED libzstd)
+pkg_check_modules(LZO2 REQUIRED lzo2)
 
 # ---------------------------
 # Config header generation
@@ -83,6 +85,7 @@ set(FS_C
 set(DIR_C
     src/fs/fat_dir.c       src/fs/ntfs_dir.c      src/fs/ext2_dir.c
     src/fs/exfat_dir.c     src/fs/rfs_dir.c       src/fs/iso_dir.c
+    src/fs/btrfs_dir.c
 )
 
 # ---------------------------
@@ -217,6 +220,8 @@ target_include_directories(recovery_qt SYSTEM PRIVATE
     ${COM_ERR_INCLUDE_DIRS}
     ${UUID_INCLUDE_DIRS}
     ${ZLIB_INCLUDE_DIRS}
+    ${ZSTD_INCLUDE_DIRS}
+    ${LZO2_INCLUDE_DIRS}
 )
 
 target_link_libraries(recovery_qt PRIVATE
@@ -228,6 +233,8 @@ target_link_libraries(recovery_qt PRIVATE
     ${EXT2FS_LINK_LIBRARIES}
     ${COM_ERR_LINK_LIBRARIES}
     ${UUID_LINK_LIBRARIES}
+    ${ZSTD_LINK_LIBRARIES}
+    ${LZO2_LINK_LIBRARIES}
     OpenSSL::Crypto
     Iconv::Iconv
     ${CMAKE_DL_LIBS}
@@ -279,6 +286,8 @@ if(WIN32)
         ${COM_ERR_INCLUDE_DIRS}
         ${UUID_INCLUDE_DIRS}
         ${ZLIB_INCLUDE_DIRS}
+        ${ZSTD_INCLUDE_DIRS}
+        ${LZO2_INCLUDE_DIRS}
     )
     target_link_libraries(core_test PRIVATE
         Threads::Threads
@@ -287,6 +296,8 @@ if(WIN32)
         ${EXT2FS_LINK_LIBRARIES}
         ${COM_ERR_LINK_LIBRARIES}
         ${UUID_LINK_LIBRARIES}
+        ${ZSTD_LINK_LIBRARIES}
+        ${LZO2_LINK_LIBRARIES}
         OpenSSL::Crypto
         Iconv::Iconv
         ws2_32
@@ -375,7 +386,7 @@ if(NOT WIN32)
     set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/sinanislekdemir/recovery-qt")
     set(CPACK_DEBIAN_PACKAGE_SECTION "utils")
     set(CPACK_DEBIAN_PACKAGE_DEPENDS
-        "libqt6widgets6 (>= 6.2), libqt6core6 (>= 6.2), libntfs-3g89, libext2fs2, zlib1g, libuuid1, policykit-1")
+        "libqt6widgets6 (>= 6.2), libqt6core6 (>= 6.2), libntfs-3g89, libext2fs2, zlib1g, libzstd1, liblzo2-2, libuuid1, policykit-1")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS OFF)
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 
@@ -389,7 +400,7 @@ if(NOT WIN32)
     set(CPACK_RPM_PACKAGE_RELEASE "1")
     set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
     set(CPACK_RPM_PACKAGE_REQUIRES
-        "qt6-qtbase-gui >= 6.2, qt6-qtbase >= 6.2, ntfs-3g, e2fsprogs-libs, zlib, libuuid, polkit")
+        "qt6-qtbase-gui >= 6.2, qt6-qtbase >= 6.2, ntfs-3g, e2fsprogs-libs, zlib, libzstd, lzo, libuuid, polkit")
 
     include(CPack)
 endif()

@@ -38,6 +38,7 @@
 #include "ext2_dir.h"
 #include "ntfs_dir.h"
 #include "rfs_dir.h"
+#include "btrfs_dir.h"
 #include "fat.h"
 #include "exfat.h"
 #include "ntfs.h"
@@ -782,6 +783,12 @@ static dir_partition_t backup_init_fs(disk_t *disk, const partition_t *partition
              "trying exfat_init\n");
     result = dir_partition_exfat_init(disk, partition, dir_data, 0);
     log_info("backup_init_fs: exfat_init returned %d\n", (int)result);
+    return result;
+  case UP_BTRFS:
+    log_info("backup_init_fs: matched BTRFS via upart_type, "
+             "trying btrfs_init\n");
+    result = dir_partition_btrfs_init(disk, partition, dir_data, 0);
+    log_info("backup_init_fs: btrfs_init returned %d\n", (int)result);
     return result;
   default:
     break;

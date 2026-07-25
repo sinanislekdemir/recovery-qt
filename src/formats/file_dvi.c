@@ -57,11 +57,17 @@ static void register_header_check_dvi(file_stat_t *file_stat) {
             // There are exactly 7227 TeX points in 254 centimeters,
       // and TeX82 works with scaled points where there are 2^16 sp in a point,
       // so TeX82 sets the following values
-      0x01, 0x83, 0x92, 0xc0, // num=0x018392c0=25400000
-      0x1c, 0x3b, 0x00, 0x00, // den=0x1c3b0000=7227*2^16=473628672
-                              // mag
-                              // comment size
-                              // comment
+      0x01,
+      0x83,
+      0x92,
+      0xc0, // num=0x018392c0=25400000
+      0x1c,
+      0x3b,
+      0x00,
+      0x00, // den=0x1c3b0000=7227*2^16=473628672
+            // mag
+            // comment size
+            // comment
   };
   register_header_check(0, dvi_header, sizeof(dvi_header), &header_check_dvi, file_stat);
 }
