@@ -88,6 +88,38 @@ RUN mkdir -p /build && cd /build \
     && rm -rf /build
 
 # ---------------------------------------------------------------------------
+# zstd (static)
+# ---------------------------------------------------------------------------
+ARG ZSTD_VERSION=1.5.7
+RUN mkdir -p /build && cd /build \
+    && curl -fsSLO https://github.com/facebook/zstd/releases/download/v${ZSTD_VERSION}/zstd-${ZSTD_VERSION}.tar.gz \
+    && tar xf zstd-${ZSTD_VERSION}.tar.gz \
+    && cmake -S zstd-${ZSTD_VERSION}/build/cmake -B zstd-build -GNinja \
+        -DCMAKE_TOOLCHAIN_FILE=/opt/toolchain.cmake \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=${WIN_SYSROOT} \
+        -DZSTD_BUILD_SHARED=OFF -DZSTD_BUILD_STATIC=ON \
+        -DZSTD_BUILD_PROGRAMS=OFF -DZSTD_BUILD_TESTS=OFF \
+    && cmake --build zstd-build \
+    && cmake --install zstd-build \
+    && rm -rf /build
+
+# ---------------------------------------------------------------------------
+# lzo2 (static)
+# ---------------------------------------------------------------------------
+ARG LZO_VERSION=2.10
+RUN mkdir -p /build && cd /build \
+    && curl -fsSLO https://www.oberhumer.com/opensource/lzo/download/lzo-${LZO_VERSION}.tar.gz \
+    && tar xf lzo-${LZO_VERSION}.tar.gz \
+    && cd lzo-${LZO_VERSION} \
+    && ./configure --host=${TRIPLET} --prefix=${WIN_SYSROOT} \
+        CC=${CROSS_CC} \
+        --disable-shared --enable-static \
+    && make -j"$(nproc)" \
+    && make install \
+    && rm -rf /build
+
+# ---------------------------------------------------------------------------
 # e2fsprogs (static libext2fs, libcom_err, libuuid)
 # ---------------------------------------------------------------------------
 ARG E2FSPROGS_VERSION=1.47.1

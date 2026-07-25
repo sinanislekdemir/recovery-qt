@@ -23,6 +23,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libext2fs-dev \
         comerr-dev \
         zlib1g-dev \
+        libzstd-dev \
+        liblzo2-dev \
         uuid-dev \
         libssl-dev \
         ca-certificates \
