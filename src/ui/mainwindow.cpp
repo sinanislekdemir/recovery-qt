@@ -85,7 +85,7 @@ MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), m_stack(nullptr), m_diskPage(nullptr), m_partPage(nullptr), m_browserPage(nullptr),
       m_fileModel(nullptr), m_progressCb(nullptr), m_scanner(nullptr), m_carver(nullptr), m_restorer(nullptr),
       m_luks(new LUKSManager(this)), m_sessionManager(new SessionManager(this)), m_ghostFinder(new GhostFinder(this)),
-      m_selectedPartIdx(-1), m_scanTree(nullptr)
+      m_selectedPartIdx(-1), m_scanTree(nullptr), m_activePartition{}, m_activePartitionValid(false)
 /*
  * ARCHITECTURE NOTE: Operation Lifecycle Pattern
  *
@@ -155,6 +155,7 @@ void MainWindow::setupUi() {
   connect(m_diskPage, &DiskSelectionWidget::quitRequested, this, &QWidget::close);
   connect(m_diskPage, &DiskSelectionWidget::continueSessionRequested, this, &MainWindow::onContinueSession);
   connect(m_partPage, &PartitionSelectionWidget::scanRequested, this, &MainWindow::onScanRequested);
+  connect(m_partPage, &PartitionSelectionWidget::quickScanRequested, this, &MainWindow::onQuickScanRequested);
   connect(m_partPage, &PartitionSelectionWidget::carveRequested, this, &MainWindow::onCarveRequested);
   connect(m_partPage, &PartitionSelectionWidget::deepScanRequested, this, &MainWindow::onDeepScanRequested);
   connect(m_partPage, &PartitionSelectionWidget::backupRequested, this, &MainWindow::onBackupRequested);
@@ -164,6 +165,7 @@ void MainWindow::setupUi() {
   connect(m_browserPage, &BrowserWidget::restoreRequested, this, &MainWindow::onRestoreFromBrowser);
   connect(m_browserPage, &BrowserWidget::quitRequested, this, &MainWindow::onBrowserQuit);
   connect(m_browserPage, &BrowserWidget::previewRequested, this, &MainWindow::onPreviewRequested);
+  connect(m_browserPage, &BrowserWidget::scanDeletedRequested, this, &MainWindow::onScanDeletedInFolder);
 
   connect(m_scanner, &Scanner::errorOccurred, this,
           [this](const QString &msg) { QMessageBox::warning(this, tr("Scan Warning"), msg); });
@@ -274,11 +276,11 @@ partition_t *MainWindow::decryptLUKSAndRedetect() {
 }
 
 /*
- * Unified scanner operation: handles both normal scan (deep=false) and
- * deep FS scan (deep=true). The deep variant scans free clusters byte-by-byte
- * for deleted directory entries in addition to normal filesystem traversal.
+ * Unified scanner operation: handles quick (live tree only), normal scan
+ * and deep FS scan. The deep variant scans free clusters byte-by-byte for
+ * deleted directory entries in addition to normal filesystem traversal.
  */
-void MainWindow::runScannerOperation(bool deep) {
+void MainWindow::runScannerOperation(scan_mode_t mode) {
   m_selectedPartIdx = m_partPage->selectedPartitionIndex();
 
   partition_t *part = nullptr;
@@ -313,7 +315,10 @@ void MainWindow::runScannerOperation(bool deep) {
     }
   }
 
-  qDebug() << "runScannerOperation: deep=" << deep << "part=" << part->fsname << "offset=" << part->part_offset;
+  qDebug() << "runScannerOperation: mode=" << (int)mode << "part=" << part->fsname << "offset=" << part->part_offset;
+
+  m_activePartition = *part;
+  m_activePartitionValid = true;
 
   bool sessionEnabled = false;
 
@@ -323,7 +328,7 @@ void MainWindow::runScannerOperation(bool deep) {
   }
   m_scanTree = tree_new();
 
-  if (deep) {
+  if (mode == SCAN_MODE_DEEP) {
     QMessageBox::StandardButton reply = QMessageBox::question(
         this, tr("Session Save"), tr("Enable session saving? This lets you resume if interrupted."),
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
@@ -342,8 +347,12 @@ void MainWindow::runScannerOperation(bool deep) {
   uint64_t partSize = part->part_size;
 
   ProgressDialog dlg(this);
-  dlg.setWindowTitle(deep ? tr("Deep Filesystem Scan") : tr("Scanning Filesystem"));
-  dlg.setStatusText(deep ? tr("Scanning filesystem with deep search...") : tr("Searching for deleted files..."));
+  dlg.setWindowTitle(mode == SCAN_MODE_DEEP    ? tr("Deep Filesystem Scan")
+                     : mode == SCAN_MODE_QUICK ? tr("Opening Filesystem")
+                                               : tr("Scanning Filesystem"));
+  dlg.setStatusText(mode == SCAN_MODE_DEEP ? tr("Scanning filesystem with deep search...")
+                                           : (mode == SCAN_MODE_QUICK ? tr("Opening filesystem...")
+                                                                      : tr("Searching for deleted files...")));
   dlg.showFileName(true);
   dlg.showCancelButton(true);
   dlg.setIndeterminate(true);
@@ -351,15 +360,18 @@ void MainWindow::runScannerOperation(bool deep) {
   connect(&dlg, &ProgressDialog::cancelled, ProgressCallback::instance(), &ProgressCallback::cancel);
 
   QMetaObject::Connection sConn1 = connect(
-      m_scanner, &Scanner::progressUpdated, this, [&dlg](uint64_t deleted, uint64_t total, const QString &path) {
+      m_scanner, &Scanner::progressUpdated, this, [&dlg, mode](uint64_t deleted, uint64_t total, const QString &path) {
         dlg.setIndeterminate(true);
-        dlg.setStatusText(QString("%1 deleted / %2 total").arg(deleted).arg(total));
+        if (mode == SCAN_MODE_QUICK)
+          dlg.setStatusText(QString("%1 entries").arg(total));
+        else
+          dlg.setStatusText(QString("%1 deleted / %2 total").arg(deleted).arg(total));
         if (!path.isEmpty())
           dlg.setFileName(path);
       });
 
   QMetaObject::Connection sConn2;
-  if (deep) {
+  if (mode == SCAN_MODE_DEEP) {
     sConn2 = connect(m_scanner, &Scanner::indxProgressUpdated, this,
                      [&dlg, partSize](const QString &, uint64_t current, uint64_t total, uint64_t found) {
                        unsigned int pct = (total > 0) ? (unsigned int)(current * 100 / total) : 0;
@@ -387,7 +399,8 @@ void MainWindow::runScannerOperation(bool deep) {
 
   bool sessionActive = sessionEnabled;
 
-  connect(m_scanner, &Scanner::finished, this, [&dlg, sConn1, sConn2, deep, this, &sessionActive](int result) {
+  QMetaObject::Connection sConn3;
+  sConn3 = connect(m_scanner, &Scanner::finished, this, [&dlg, sConn1, sConn2, mode, this, &sessionActive](int result) {
     disconnect(sConn1);
     disconnect(sConn2);
     if (sessionActive) {
@@ -395,14 +408,18 @@ void MainWindow::runScannerOperation(bool deep) {
         m_sessionManager->endSession(result);
       sessionActive = false;
     }
-    dlg.setFinished(result >= 0, result >= 0 ? (deep ? tr("Deep scan complete.") : tr("Scan complete."))
-                                             : tr("No filesystem detected."));
+    dlg.setFinished(result >= 0,
+                    result >= 0 ? (mode == SCAN_MODE_DEEP
+                                       ? tr("Deep scan complete.")
+                                       : (mode == SCAN_MODE_QUICK ? tr("Filesystem opened.") : tr("Scan complete.")))
+                                : tr("No filesystem detected."));
   });
 
-  m_scanner->start(m_scanTree, m_currentDisk.raw(), part, deep ? 1 : 0);
+  m_scanner->start(m_scanTree, m_currentDisk.raw(), part, mode);
   dlg.showFileName(true);
   dlg.exec();
 
+  disconnect(sConn3);
   m_progressCb->uninstallAllCallbacks();
   if (sessionActive)
     m_sessionManager->cancelSession();
@@ -413,11 +430,15 @@ void MainWindow::runScannerOperation(bool deep) {
 }
 
 void MainWindow::onScanRequested() {
-  runScannerOperation(false);
+  runScannerOperation(SCAN_MODE_FAST);
+}
+
+void MainWindow::onQuickScanRequested() {
+  runScannerOperation(SCAN_MODE_QUICK);
 }
 
 void MainWindow::onDeepScanRequested() {
-  runScannerOperation(true);
+  runScannerOperation(SCAN_MODE_DEEP);
 }
 
 void MainWindow::onCarveRequested() {
@@ -900,6 +921,58 @@ void MainWindow::onAbout() {
   dlg.exec();
 }
 
+/*
+ * SCOPED DELETED SCAN: Re-open the filesystem and list deleted directory
+ * entries under a single folder node, adding them to the existing scan tree.
+ * Uses the partition stored during the initial scan (m_activePartition).
+ */
+void MainWindow::onScanDeletedInFolder(file_node_t *node) {
+  if (!node || node->type != NODE_DIR || !m_scanTree || !m_scanTree->root)
+    return;
+  if (!m_activePartitionValid || !m_currentDisk.raw()) {
+    QMessageBox::warning(this, tr("Scan Error"), tr("No active partition to scan."));
+    return;
+  }
+
+  char pathBuf[4096];
+  tree_get_path(node, m_scanTree->root, pathBuf, sizeof(pathBuf));
+  if (pathBuf[0] == '\0')
+    strcpy(pathBuf, "/");
+
+  uint64_t dirInode = (node == m_scanTree->root) ? 0 : node->first_sector;
+
+  ProgressDialog dlg(this);
+  dlg.setWindowTitle(tr("Scan Deleted Files"));
+  dlg.setStatusText(tr("Scanning %1 for deleted files...").arg(QString::fromUtf8(pathBuf)));
+  dlg.showFileName(true);
+  dlg.showCancelButton(true);
+  dlg.setIndeterminate(true);
+
+  connect(&dlg, &ProgressDialog::cancelled, ProgressCallback::instance(), &ProgressCallback::cancel);
+
+  QMetaObject::Connection sConn1 = connect(
+      m_scanner, &Scanner::progressUpdated, this, [&dlg](uint64_t deleted, uint64_t total, const QString &path) {
+        dlg.setStatusText(QString("%1 deleted / %2 total").arg(deleted).arg(total));
+        if (!path.isEmpty())
+          dlg.setFileName(path);
+      });
+
+  QMetaObject::Connection sConn2;
+  sConn2 = connect(m_scanner, &Scanner::finished, this, [&dlg, sConn1](int result) {
+    disconnect(sConn1);
+    dlg.setFinished(result >= 0, result >= 0 ? tr("Deleted file scan complete.") : tr("No filesystem detected."));
+  });
+
+  m_scanner->startDeletedDirScan(m_scanTree, m_currentDisk.raw(), &m_activePartition, dirInode,
+                                 QString::fromUtf8(pathBuf));
+  dlg.exec();
+
+  disconnect(sConn2);
+  m_progressCb->uninstallAllCallbacks();
+  if (m_scanTree && m_scanTree->root)
+    m_browserPage->refreshFileModel();
+}
+
 void MainWindow::onContinueSession() {
   QString sesPath = QFileDialog::getOpenFileName(this, tr("Open Session File"), QDir::homePath(),
                                                  tr("Session files (*.ses);;All Files (*)"));
@@ -981,6 +1054,9 @@ void MainWindow::onContinueSession() {
     SessionManager::freeSessionInfo(info);
     return;
   }
+
+  m_activePartition = *matchingPart;
+  m_activePartitionValid = true;
 
   if (m_scanTree) {
     tree_free(m_scanTree);
@@ -1087,7 +1163,8 @@ void MainWindow::onContinueSession() {
                                    QString());
     m_progressCb->installCheckpointCallback();
 
-    connect(m_scanner, &Scanner::finished, this, [&dlg, sConn1, sConn2, this, &sActive](int result) {
+    QMetaObject::Connection sConn3;
+    sConn3 = connect(m_scanner, &Scanner::finished, this, [&dlg, sConn1, sConn2, this, &sActive](int result) {
       disconnect(sConn1);
       disconnect(sConn2);
       if (sActive) {
@@ -1098,10 +1175,11 @@ void MainWindow::onContinueSession() {
       dlg.setFinished(result >= 0, result >= 0 ? tr("Deep scan complete.") : tr("No filesystem detected."));
     });
 
-    m_scanner->start(m_scanTree, m_currentDisk.raw(), matchingPart, 1);
+    m_scanner->start(m_scanTree, m_currentDisk.raw(), matchingPart, SCAN_MODE_DEEP);
     dlg.showFileName(true);
     dlg.exec();
 
+    disconnect(sConn3);
     m_progressCb->uninstallAllCallbacks();
     if (sActive)
       m_sessionManager->cancelSession();

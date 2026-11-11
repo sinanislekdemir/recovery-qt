@@ -42,6 +42,7 @@ public:
 signals:
   void scanRequested();
   void carveRequested();
+  void quickScanRequested();
   void deepScanRequested();
   void backupRequested();
   void restoreRequested();
@@ -57,6 +58,7 @@ private:
   QStandardItemModel *m_model;
   QPushButton *m_scanBtn;
   QPushButton *m_carveBtn;
+  QPushButton *m_quickScanBtn;
   QPushButton *m_deepScanBtn;
   QPushButton *m_backupBtn;
   QPushButton *m_restoreBtn;

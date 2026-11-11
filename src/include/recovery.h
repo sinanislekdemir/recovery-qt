@@ -80,7 +80,12 @@ void tree_free(scan_tree_t *tree);
 uint64_t tree_count_marked(const file_node_t *dir, uint64_t *size_out);
 void tree_count_changes(const file_node_t *dir, uint64_t *del_out, uint64_t *mod_out, uint64_t *size_out);
 
-int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, bool deep);
+typedef enum { SCAN_MODE_QUICK = 0, SCAN_MODE_FAST = 1, SCAN_MODE_DEEP = 2 } scan_mode_t;
+
+int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, scan_mode_t mode);
+
+int scanner_scan_deleted_dir(scan_tree_t *tree, disk_t *disk, const partition_t *partition, uint64_t dir_inode,
+                             const char *dir_path);
 
 const char *tree_format_size(uint64_t bytes, char *buf, size_t bufsize);
 

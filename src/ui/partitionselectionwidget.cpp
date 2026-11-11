@@ -28,8 +28,8 @@
 
 PartitionSelectionWidget::PartitionSelectionWidget(QWidget *parent)
     : QWidget(parent), m_titleLabel(nullptr), m_tableView(nullptr), m_model(nullptr), m_scanBtn(nullptr),
-      m_carveBtn(nullptr), m_deepScanBtn(nullptr), m_backupBtn(nullptr), m_restoreBtn(nullptr), m_backBtn(nullptr),
-      m_findPartitionsBtn(nullptr) {
+      m_carveBtn(nullptr), m_quickScanBtn(nullptr), m_deepScanBtn(nullptr), m_backupBtn(nullptr), m_restoreBtn(nullptr),
+      m_backBtn(nullptr), m_findPartitionsBtn(nullptr) {
   setupUi();
   applyTheme();
 }
@@ -67,10 +67,13 @@ void PartitionSelectionWidget::setupUi() {
   btnLayout1->addStretch();
 
   m_scanBtn = new QPushButton(tr("Scan"), this);
+  m_quickScanBtn = new QPushButton(tr("Quick"), this);
+  m_quickScanBtn->setToolTip(tr("Open the live filesystem without scanning for deleted files"));
   m_carveBtn = new QPushButton(tr("Carve"), this);
   m_deepScanBtn = new QPushButton(tr("Deep FS Scan"), this);
 
   btnLayout1->addWidget(m_scanBtn);
+  btnLayout1->addWidget(m_quickScanBtn);
   btnLayout1->addWidget(m_carveBtn);
   btnLayout1->addWidget(m_deepScanBtn);
   btnLayout1->addStretch();
@@ -86,6 +89,7 @@ void PartitionSelectionWidget::setupUi() {
 
   m_scanBtn->setEnabled(false);
   m_carveBtn->setEnabled(false);
+  m_quickScanBtn->setEnabled(false);
   m_deepScanBtn->setEnabled(false);
   m_backupBtn->setEnabled(false);
   m_restoreBtn->setEnabled(false);
@@ -110,6 +114,7 @@ void PartitionSelectionWidget::setupUi() {
 
   connect(m_scanBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::scanRequested);
   connect(m_carveBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::carveRequested);
+  connect(m_quickScanBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::quickScanRequested);
   connect(m_deepScanBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::deepScanRequested);
   connect(m_backupBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::backupRequested);
   connect(m_restoreBtn, &QPushButton::clicked, this, &PartitionSelectionWidget::restoreRequested);
@@ -121,6 +126,7 @@ void PartitionSelectionWidget::setupUi() {
     bool diskOpsValid = (idx == -2) || (idx >= 0);
     m_scanBtn->setEnabled(partValid);
     m_carveBtn->setEnabled(diskOpsValid);
+    m_quickScanBtn->setEnabled(partValid);
     m_deepScanBtn->setEnabled(diskOpsValid);
     m_backupBtn->setEnabled(partValid);
     m_restoreBtn->setEnabled(partValid);

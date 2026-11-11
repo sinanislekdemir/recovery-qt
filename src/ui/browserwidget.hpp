@@ -28,6 +28,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSortFilterProxyModel>
+#include <QSet>
 #include "wrappers/filetreemodel.hpp"
 #include "common/format_utils.hpp"
 
@@ -70,6 +71,7 @@ public:
   void setModel(QAbstractItemModel *model);
   void setFileModel(FileTreeModel *model);
   void resetModel(FileTreeModel *model);
+  void refreshFileModel();
   void markSelected();
   FileTreeModel *model() const;
 
@@ -77,6 +79,7 @@ signals:
   void restoreRequested();
   void quitRequested();
   void previewRequested(const QModelIndex &index);
+  void scanDeletedRequested(file_node_t *node);
 
 public slots:
   void setStatusMessage(const QString &msg);
@@ -101,7 +104,11 @@ private:
   void setupUi();
   void applyTheme();
   void applyToSelected(bool mark);
+  void setSourceModel(QAbstractItemModel *sourceModel);
   void setSourceModelAndExpand(QAbstractItemModel *sourceModel);
+  void collectExpanded(const QModelIndex &parent, QSet<file_node_t *> &out) const;
+  void restoreExpansion(const QModelIndex &parent, const QSet<file_node_t *> &nodes);
+  void onContextMenu(const QPoint &pos);
 
   QLineEdit *m_pathDisplay;
   QLineEdit *m_searchEdit;

@@ -219,7 +219,7 @@ static int list_dir_proc2(ext2_ino_t dir, int entry, struct ext2_dir_entry *dire
   file_info_t *new_file;
   errcode_t retval;
   ino = dirent->inode;
-  if (ino == 0) {
+  if (entry == DIRENT_DELETED_FILE || ino == 0) {
     if ((ls->dir_data->param & FLAG_LIST_DELETED) == 0)
       return 0;
     if (dirent->name_len == 0 || dirent->name[0] == 0)

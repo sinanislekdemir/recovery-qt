@@ -53,6 +53,7 @@ public:
 private slots:
   void onDiskSelected(const Disk &disk);
   void onScanRequested();
+  void onQuickScanRequested();
   void onCarveRequested();
   void onDeepScanRequested();
   void onBackupRequested();
@@ -60,6 +61,7 @@ private slots:
   void onBackToDisks();
   void onRestoreFromBrowser();
   void onPreviewRequested(const QModelIndex &idx);
+  void onScanDeletedInFolder(file_node_t *node);
   void onBrowserQuit();
   void onAbout();
   void onContinueSession();
@@ -70,7 +72,7 @@ private:
   void applyTheme();
   void showBrowser();
   void detectPartitions();
-  void runScannerOperation(bool deep);
+  void runScannerOperation(scan_mode_t mode);
   partition_t *decryptLUKSAndRedetect();
 
   QStackedWidget *m_stack;
@@ -93,6 +95,8 @@ private:
   PartitionList m_partList;
   int m_selectedPartIdx;
   scan_tree_t *m_scanTree;
+  partition_t m_activePartition;
+  bool m_activePartitionValid;
 };
 
 #endif // MAINWINDOW_HPP

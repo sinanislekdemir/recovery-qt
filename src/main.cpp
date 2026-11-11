@@ -176,7 +176,7 @@ static int runHeadlessTest(int argc, char **argv) {
       fprintf(stderr, "headless: fsname=%s upart=%d\n", part->fsname, (int)part->upart_type);
       scan_tree_t *tree = tree_new();
       fprintf(stderr, "headless: running scanner...\n");
-      int rv = scanner_run(tree, use_disk, part, false);
+      int rv = scanner_run(tree, use_disk, part, SCAN_MODE_FAST);
       fprintf(stderr, "headless: scanner_run=%d\n", rv);
       tree_free(tree);
       if (use_disk != disk && use_disk->clean)

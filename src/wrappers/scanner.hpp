@@ -43,7 +43,9 @@ class Scanner : public WorkerBase {
 public:
   explicit Scanner(QObject *parent = nullptr);
 
-  void start(scan_tree_t *tree, disk_t *disk, const partition_t *partition, bool deep = true);
+  void start(scan_tree_t *tree, disk_t *disk, const partition_t *partition, scan_mode_t mode = SCAN_MODE_DEEP);
+  void startDeletedDirScan(scan_tree_t *tree, disk_t *disk, const partition_t *partition, uint64_t dir_inode,
+                           const QString &dir_path);
 
 signals:
   void progressUpdated(uint64_t deletedCount, uint64_t totalCount, const QString &path);

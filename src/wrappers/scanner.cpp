@@ -27,7 +27,7 @@
 
 Scanner::Scanner(QObject *parent) : WorkerBase(parent) {}
 
-void Scanner::start(scan_tree_t *tree, disk_t *disk, const partition_t *partition, bool deep) {
+void Scanner::start(scan_tree_t *tree, disk_t *disk, const partition_t *partition, scan_mode_t mode) {
   ProgressCallback *pc = beginOperation();
   if (!pc)
     return;
@@ -36,9 +36,31 @@ void Scanner::start(scan_tree_t *tree, disk_t *disk, const partition_t *partitio
   storeConnection(
       connect(pc, &ProgressCallback::scannerIndxProgress, this, &Scanner::indxProgressUpdated, Qt::AutoConnection));
 
-  startThread([this, pc, tree, disk, partition, deep]() {
+  startThread([this, pc, tree, disk, partition, mode]() {
     pc->installScannerCallbacks();
-    int result = scanner_run(tree, disk, partition, deep);
+    int result = scanner_run(tree, disk, partition, mode);
+    if (result < 0)
+      emit errorOccurred(tr("No filesystem detected on this partition"));
+    emit finished(result);
+    m_running.store(false);
+  });
+}
+
+void Scanner::startDeletedDirScan(scan_tree_t *tree, disk_t *disk, const partition_t *partition, uint64_t dir_inode,
+                                  const QString &dir_path) {
+  ProgressCallback *pc = beginOperation();
+  if (!pc)
+    return;
+
+  storeConnection(connect(pc, &ProgressCallback::scannerProgress, this, &Scanner::progressUpdated, Qt::AutoConnection));
+  storeConnection(
+      connect(pc, &ProgressCallback::scannerIndxProgress, this, &Scanner::indxProgressUpdated, Qt::AutoConnection));
+
+  QByteArray pathBytes = dir_path.toUtf8();
+
+  startThread([this, pc, tree, disk, partition, dir_inode, pathBytes]() {
+    pc->installScannerCallbacks();
+    int result = scanner_scan_deleted_dir(tree, disk, partition, dir_inode, pathBytes.constData());
     if (result < 0)
       emit errorOccurred(tr("No filesystem detected on this partition"));
     emit finished(result);

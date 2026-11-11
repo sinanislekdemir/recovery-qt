@@ -25,6 +25,8 @@
 #include <QKeyEvent>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QMenu>
+#include <QAction>
 #include <QFont>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -221,15 +223,39 @@ void BrowserWidget::setupUi() {
           });
 
   setFocusProxy(m_treeView);
+
+  m_treeView->setContextMenuPolicy(Qt::CustomContextMenu);
+  connect(m_treeView, &QTreeView::customContextMenuRequested, this, &BrowserWidget::onContextMenu);
+}
+
+void BrowserWidget::onContextMenu(const QPoint &pos) {
+  QModelIndex proxyIdx = m_treeView->indexAt(pos);
+  if (!proxyIdx.isValid() || !m_fileModel)
+    return;
+
+  QModelIndex srcIdx = m_proxyModel->mapToSource(proxyIdx);
+  QVariant v = m_proxyModel->sourceModel()->data(srcIdx, FileNodeRole);
+  if (!v.isValid())
+    return;
+
+  file_node_t *node = reinterpret_cast<file_node_t *>(v.value<quintptr>());
+  if (!node || node->type != NODE_DIR)
+    return;
+
+  QMenu menu(this);
+  QAction *scanDeleted = menu.addAction(tr("Scan deleted files"));
+  scanDeleted->setToolTip(tr("Search this folder and its subfolders for deleted directory entries"));
+  QAction *chosen = menu.exec(m_treeView->viewport()->mapToGlobal(pos));
+  if (chosen == scanDeleted)
+    emit scanDeletedRequested(node);
 }
 
 void BrowserWidget::applyTheme() {
   setStyleSheet(QStringLiteral("BrowserWidget { background-color: #2E3440; }") + Theme::globalStyleSheet());
 }
 
-void BrowserWidget::setSourceModelAndExpand(QAbstractItemModel *sourceModel) {
+void BrowserWidget::setSourceModel(QAbstractItemModel *sourceModel) {
   m_proxyModel->setSourceModel(sourceModel);
-  m_treeView->expandAll();
   if (m_treeView->header() && m_treeView->header()->count() >= 4) {
     m_treeView->header()->setStretchLastSection(false);
     m_treeView->header()->setSectionResizeMode(0, QHeaderView::Stretch);
@@ -237,6 +263,60 @@ void BrowserWidget::setSourceModelAndExpand(QAbstractItemModel *sourceModel) {
     m_treeView->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
     m_treeView->header()->setSectionResizeMode(3, QHeaderView::ResizeToContents);
   }
+}
+
+void BrowserWidget::setSourceModelAndExpand(QAbstractItemModel *sourceModel) {
+  setSourceModel(sourceModel);
+  m_treeView->expandAll();
+}
+
+void BrowserWidget::collectExpanded(const QModelIndex &parent, QSet<file_node_t *> &out) const {
+  int rows = m_proxyModel->rowCount(parent);
+  for (int r = 0; r < rows; r++) {
+    QModelIndex idx = m_proxyModel->index(r, 0, parent);
+    if (!m_treeView->isExpanded(idx))
+      continue;
+    QModelIndex src = m_proxyModel->mapToSource(idx);
+    QVariant v = m_proxyModel->sourceModel()->data(src, FileNodeRole);
+    if (v.isValid()) {
+      file_node_t *node = reinterpret_cast<file_node_t *>(v.value<quintptr>());
+      if (node)
+        out.insert(node);
+    }
+    collectExpanded(idx, out);
+  }
+}
+
+void BrowserWidget::restoreExpansion(const QModelIndex &parent, const QSet<file_node_t *> &nodes) {
+  int rows = m_proxyModel->rowCount(parent);
+  for (int r = 0; r < rows; r++) {
+    QModelIndex idx = m_proxyModel->index(r, 0, parent);
+    QModelIndex src = m_proxyModel->mapToSource(idx);
+    QVariant v = m_proxyModel->sourceModel()->data(src, FileNodeRole);
+    if (v.isValid()) {
+      file_node_t *node = reinterpret_cast<file_node_t *>(v.value<quintptr>());
+      if (node && nodes.contains(node)) {
+        m_treeView->expand(idx);
+        restoreExpansion(idx, nodes);
+      }
+    }
+  }
+}
+
+void BrowserWidget::refreshFileModel() {
+  if (!m_fileModel || !m_fileModel->tree() || !m_fileModel->tree()->root)
+    return;
+
+  QSet<file_node_t *> expanded;
+  collectExpanded(QModelIndex(), expanded);
+
+  QAbstractItemModel *old = m_proxyModel->sourceModel();
+  QStandardItemModel *sm = m_fileModel->toStandardModel(this);
+  setSourceModel(sm);
+  if (old && old != sm && old->parent() == this)
+    old->deleteLater();
+  restoreExpansion(QModelIndex(), expanded);
+  onMarkedChanged(m_fileModel->markedCount(), m_fileModel->markedTotalSize());
 }
 
 void BrowserWidget::setModel(QAbstractItemModel *model) {

@@ -616,7 +616,7 @@ static int scanner_deep_ext(scan_tree_t *tree, disk_t *disk, const partition_t *
 }
 #endif
 
-int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, bool deep) {
+int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, scan_mode_t mode) {
   dir_data_t dir_data;
   dir_partition_t res;
   unsigned long int inode_known[MAX_DIR_DEPTH];
@@ -635,7 +635,10 @@ int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, b
 
   log_info("scanner_run: FS detected, starting recursive walk\n");
 
-  dir_data.param |= FLAG_LIST_DELETED;
+  if (mode == SCAN_MODE_QUICK)
+    dir_data.param &= ~FLAG_LIST_DELETED;
+  else
+    dir_data.param |= FLAG_LIST_DELETED;
   dir_data.verbose = 0;
 
   is_fat = is_fat_type(partition);
@@ -652,6 +655,13 @@ int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, b
 
   if (g_scanner_cancel && g_scanner_cancel())
     return 1;
+
+  if (mode == SCAN_MODE_QUICK) {
+    log_info("scanner_run: quick scan complete, %llu entries found\n", (unsigned long long)g_total_count);
+    if (dir_data.close)
+      dir_data.close(&dir_data);
+    return 0;
+  }
 
 #if defined(HAVE_LIBNTFS) || defined(HAVE_LIBNTFS3G)
   if (is_ntfs && g_scanner_resume_phase <= SESSION_PHASE_MFT_SCAN) {
@@ -752,7 +762,7 @@ int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, b
   }
 #endif
 
-  if (!deep) {
+  if (mode != SCAN_MODE_DEEP) {
     log_info("scanner_run: fast scan complete, %llu deleted files found\n", (unsigned long long)g_deleted_count);
     if (dir_data.close)
       dir_data.close(&dir_data);
@@ -791,6 +801,47 @@ int scanner_run(scan_tree_t *tree, disk_t *disk, const partition_t *partition, b
 
   g_scanner_resume_phase = 0;
   g_scanner_resume_offset = 0;
+
+  return 0;
+}
+
+int scanner_scan_deleted_dir(scan_tree_t *tree, disk_t *disk, const partition_t *partition, uint64_t dir_inode,
+                             const char *dir_path) {
+  dir_data_t dir_data;
+  dir_partition_t res;
+  unsigned long int inode_known[MAX_DIR_DEPTH];
+  unsigned long int start_inode;
+
+  memset(&dir_data, 0, sizeof(dir_data));
+  memset(inode_known, 0, sizeof(inode_known));
+
+  res = scanner_init_fs(disk, partition, &dir_data);
+  log_info("scanner_scan_deleted_dir: scanner_init_fs returned %d\n", (int)res);
+  if (res != DIR_PART_OK)
+    return -1;
+
+  start_inode = dir_inode != 0 ? (unsigned long int)dir_inode : dir_data.current_inode;
+
+  dir_data.param |= FLAG_LIST_DELETED;
+  dir_data.verbose = 0;
+  dir_data.display = NULL;
+
+  g_deleted_count = 0;
+  g_total_count = 0;
+
+  if (g_scanner_progress)
+    g_scanner_progress(g_deleted_count, g_total_count, dir_path);
+
+  scan_dir_recursive(tree, disk, partition, &dir_data, start_inode, dir_path, 0, inode_known);
+
+  if (g_scanner_progress)
+    g_scanner_progress(g_deleted_count, g_total_count, "Folder deleted scan complete");
+
+  if (dir_data.close)
+    dir_data.close(&dir_data);
+
+  log_info("scanner_scan_deleted_dir: %llu deleted entries found under %s\n", (unsigned long long)g_deleted_count,
+           dir_path);
 
   return 0;
 }
