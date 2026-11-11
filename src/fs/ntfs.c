@@ -228,19 +228,30 @@ long int ntfs_get_first_rl_element(const ntfs_attribnonresident *attrnr, const c
   /* return first element of the run_list */
   /* buf must be unsigned! */
   const unsigned char *buf;
+  const unsigned char *attr_start = (const unsigned char *)attrnr;
+  uint32_t attr_len;
+  uint16_t off_data_runs;
   uint8_t b;                      /* Current byte offset in buf. */
   const unsigned char *attr_end;  /* End of attribute. */
   int64_t deltaxcn = (int64_t)-1; /* Change in [vl]cn. */
-  buf = (const unsigned char *)attrnr + le16(attrnr->offDataRuns);
-  attr_end = (const unsigned char *)attrnr + le32(attrnr->header.cbAttribute);
+  if ((const char *)attr_start + sizeof(ntfs_attribnonresident) > end)
+    return 0;
+  attr_len = le32(attrnr->header.cbAttribute);
+  off_data_runs = le16(attrnr->offDataRuns);
+  if (attr_len < sizeof(ntfs_attribnonresident))
+    return 0;
+  attr_end = attr_start + attr_len;
   if ((const char *)attr_end > end)
     return 0;
+  if (off_data_runs < sizeof(ntfs_attribnonresident) || off_data_runs >= attr_len)
+    return 0;
+  buf = attr_start + off_data_runs;
   b = *buf & 0xf;
   if (b == 0) {
     log_error("Missing length entry in mapping pairs array.\n");
     return 0;
   }
-  if (buf + b > attr_end) {
+  if (buf + b >= attr_end) {
     log_error("Attribut AT_DATA: bad size\n");
     return 0;
   }
@@ -260,7 +271,7 @@ long int ntfs_get_first_rl_element(const ntfs_attribnonresident *attrnr, const c
     const uint8_t b2 = *buf & 0xf;
     long lcn = 0;
     b = b2 + ((*buf >> 4) & 0xf);
-    if (buf + b > attr_end) {
+    if (buf + b >= attr_end) {
       log_error("Attribut AT_DATA: bad size\n");
       return 0;
     }
