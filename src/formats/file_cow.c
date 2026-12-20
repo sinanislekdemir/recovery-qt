@@ -95,9 +95,9 @@ static int header_check_qcow2(const unsigned char *buffer, const unsigned int bu
   uint64_t min_size = be64(header->backing_file_offset);
   if (min_size < be64(header->l1_table_offset))
     min_size = be64(header->l1_table_offset);
-  else if (min_size < be64(header->refcount_table_offset))
+  if (min_size < be64(header->refcount_table_offset))
     min_size = be64(header->refcount_table_offset);
-  else if (min_size < be64(header->snapshots_offset))
+  if (min_size < be64(header->snapshots_offset))
     min_size = be64(header->snapshots_offset);
   reset_file_recovery(file_recovery_new);
   file_recovery_new->extension = file_hint_cow.extension;
